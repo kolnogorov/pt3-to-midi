@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PT3 → MIDI</title>
+<title>PT3 / VT2 → MIDI</title>
 <style>
 :root{color-scheme:dark;--bg:#141a20;--panel:#202930;--edge:#45545f;--dim:#b6c4cc;--ink:#f1f6f8;--green:#b3f5b6;--mono:Consolas,ui-monospace,monospace}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
@@ -13,13 +13,17 @@ fieldset{border:0;padding:0;margin:22px 0}legend{font-weight:650;margin-bottom:1
 details{border-block-start:1px solid var(--edge);padding:13px 0}summary{cursor:pointer;font-weight:600}.options{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.options label{display:grid;gap:5px;font-size:14px;color:var(--dim)}select,input[type=number]{padding:8px;border:1px solid var(--edge);color:var(--ink);background:var(--panel);border-radius:4px;width:100%}small{display:block;color:var(--dim);font-size:13px;margin:4px 0}.foot{margin-top:22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}#save{background:var(--green);color:#0c2617}button:disabled{opacity:.45;cursor:default}#status{margin-top:15px;white-space:pre-line;color:var(--green);font:14px/1.5 var(--mono)}#status.error{color:#ffa6a6}code{font-family:var(--mono)}a{color:var(--green)}@media(max-width:530px){.modes,.options{grid-template-columns:1fr}.drop{padding:16px}}
 </style>
 <main>
-<h1>PT3 <span class="arrow">→</span> MIDI</h1>
+<h1>PT3 / VT2 <span class="arrow">→</span> MIDI</h1>
 <p>Три партии AY из Vortex Tracker для Piano Roll.</p>
-<div class="drop" id="drop"><button type="button" id="pick">Открыть PT3</button><span id="filename">или перетащи модуль сюда</span><input id="file" type="file" accept=".pt3,.m,application/octet-stream" hidden></div>
+<div class="drop" id="drop"><button type="button" id="pick">Открыть PT3 или VT2</button><span id="filename">или перетащи модуль сюда</span><input id="file" type="file" accept=".pt3,.vt2,.m,application/octet-stream" hidden></div>
 <fieldset><legend>Что перенести</legend><div class="modes">
 <label class="choice"><input type="radio" name="mode" value="performance" checked><b>Исполнение AY</b><span>Орнаменты, слайды, гейт и динамика по кадрам.</span></label>
-<label class="choice"><input type="radio" name="mode" value="score"><b>Ноты паттернов</b><span>Ноты, паузы и повторные атаки ровно в тех строках, где их ввёл автор.</span></label>
+<label class="choice"><input type="radio" name="mode" value="score"><b>Ноты паттернов</b><span>Исходные ноты, номера инструментов и громкость для Piano Roll.</span></label>
 </div></fieldset>
+<div id="instrument-options" hidden>
+<label><input id="split-instruments" type="checkbox" checked> Отдельные дорожки по инструментам</label>
+<small>Например, AY A — Instrument 4. Для каждой ноты громкость из трекера записывается в Velocity.</small>
+</div>
 <details><summary>Параметры MIDI</summary>
 <div class="options">
 <label>Строк на четверть<select id="rows"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
@@ -27,12 +31,14 @@ details{border-block-start:1px solid var(--edge);padding:13px 0}summary{cursor:p
 <label>Частота AY, Гц<input type="number" id="clock" value="1750000" min="100000" max="8000000"></label>
 <label>Диапазон Pitch Bend<select id="range"><option value="2">±2 полутона</option><option value="12">±12 полутонов</option><option value="24">±24 полутона</option></select></label>
 </div>
+<small>Для VT2 частоты AY и проигрывателя берутся из проекта.</small>
 <label><input id="raw" type="checkbox" checked> Сохранить регистры AY в метаданных MIDI</label>
 <small>Обычный MIDI-синтезатор играет ноты и контроллеры. Метаданные содержат также шум, аппаратную огибающую и записи R13.</small>
 </details>
 <details><summary>Как читать результат в DAW</summary>
-<p>Открой весь MIDI-файл, чтобы получить партии AY A, B и C с картой темпа. Конвертер проходит список позиций один раз и отмечает начало петли маркером. Число строк на четверть задаёт сетку такта.</p>
-<p>В режиме исполнения три тоновых канала получают Pitch Bend и CC11 (Expression). Если синтезатор игнорирует MIDI-настройку диапазона изгиба, выставь на нём тот же диапазон вручную. При выходе за диапазон конвертер начинает новую ноту. В режиме нот паттернов остаются авторские ноты и громкость на атаке.</p>
+<p>Открой весь MIDI-файл, чтобы получить партии с картой темпа. Конвертер проходит список позиций один раз и отмечает начало петли маркером. Число строк на четверть задаёт сетку такта.</p>
+<p>В режиме нот паттернов можно разнести партии по номерам сэмплов AY и назначить на дорожки свои инструменты в DAW. Пустая ячейка громкости сохраняет предыдущий уровень, как в трекере. При разделении на инструменты явные команды громкости также записываются в точных строках как текстовые MIDI-события.</p>
+<p>В режиме исполнения три тоновых канала получают Pitch Bend и CC11 (Expression). Если синтезатор игнорирует MIDI-настройку диапазона изгиба, выставь на нём тот же диапазон вручную. При выходе за диапазон конвертер начинает новую ноту.</p>
 <p>Чистые шумовые удары идут на MIDI-канал 10: A → бочка (36), B → малый (38), C → закрытый хэт (42). Это фиксированные назначения, которые можно заменить в DAW. При смешении тона и шума в MIDI звучит тон. Для периодической огибающей без тона высота берётся из её периода. Форму волны и фазу обычный синтезатор передаёт приблизительно.</p>
 </details>
 <div class="foot"><button type="button" id="save" disabled>Скачать MIDI</button></div>
@@ -201,8 +207,25 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const signed8 = value => (value << 24) >> 24;
 const signed16 = value => (value << 16) >> 16;
 
-class PT3 {
+class ModuleData {
+  setTables(id) {
+    const old = this.version <= 3;
+    const names = [old ? "PT_33_34r" : "PT_34_35", "ST", old ? "ASM_34r" : "ASM_34_35",
+      old ? "REAL_34r" : "REAL_34_35", "NATURAL"];
+    this.tones = tables[names[id]];
+    if (!this.tones) throw Error("Неизвестная таблица частот PT3: " + id);
+    this.volumes = tables[this.version <= 4 ? "33_34" : "35"];
+  }
+  byte(i) {
+    if (i < 0 || i >= this.data.length) throw Error("Указатель за пределами модуля.");
+    return this.data[i];
+  }
+  word(i) { return this.byte(i) + 256 * this.byte(i + 1); }
+}
+
+class PT3 extends ModuleData {
   constructor(bytes) {
+    super();
     this.data = bytes;
     if (bytes.length < 204) throw Error("Файл слишком короткий для модуля PT3.");
     const text = (start, length) => String.fromCharCode(...bytes.slice(start, start + length));
@@ -212,12 +235,7 @@ class PT3 {
     if (bytes.length > 65536) throw Error("Модуль для одного AY должен помещаться в 64 КиБ.");
     this.version = /^ProTracker 3\.\d/i.test(text(0, 14)) ? Number(text(13, 1)) : 6;
     this.title = text(30, 32).replace(/[\x00-\x1f]/g, " ").trim();
-    const old = this.version <= 3;
-    const names = [old ? "PT_33_34r" : "PT_34_35", "ST", old ? "ASM_34r" : "ASM_34_35",
-      old ? "REAL_34r" : "REAL_34_35", "NATURAL"];
-    this.tones = tables[names[bytes[99]]];
-    if (!this.tones) throw Error("Неизвестная таблица частот PT3: " + bytes[99]);
-    this.volumes = tables[this.version <= 4 ? "33_34" : "35"];
+    this.setTables(bytes[99]);
     this.speed = bytes[100] || 256;
     this.loop = bytes[102];
     const end = bytes.indexOf(255, 201);
@@ -237,11 +255,6 @@ class PT3 {
     this.samples = this.instruments(105, 32, 4);
     this.ornaments = this.instruments(169, 16, 1);
   }
-  byte(i) {
-    if (i < 0 || i >= this.data.length) throw Error("Указатель за пределами файла PT3.");
-    return this.data[i];
-  }
-  word(i) { return this.byte(i) + 256 * this.byte(i + 1); }
   instruments(start, count, stride) {
     return Array.from({length:count}, (_, i) => {
       const address = this.word(start + i * 2);
@@ -302,7 +315,7 @@ class Player {
         c.orn = op - 0xf0; c.opos = 0; c.env = false; c.sample = samplePair();
       } else if (op > 0xd0) c.sample = op - 0xd0;
       else if (op === 0xd0) done = true;
-      else if (op > 0xc0) c.volume = op & 15;
+      else if (op > 0xc0) c.volume = c.volumeCommand = op & 15;
       else if (op === 0xc0) {
         resetVoice(c); c.active = false; c.score = null; done = true;
       } else if (op >= 0xb2) {
@@ -402,7 +415,7 @@ class Player {
     this.envAdd = 0;
     this.newRow = this.inRow === 0;
     this.newPosition = this.frame === 0;
-    this.channels.forEach(c => { c.attack = false; c.porta = false; });
+    this.channels.forEach(c => { c.attack = false; c.porta = false; c.volumeCommand = null; });
     if (this.newRow) {
       const a = this.channels[0];
       if (a.wait === 1 && this.m.byte(a.ptr) === 0) {
@@ -430,6 +443,186 @@ class Player {
 }
 
 
+// VT2 stores editable tracker rows. Translate these into the same channel commands
+// used by the PT3 player without squeezing the text project into 16-bit file offsets.
+function vt2Number(value, min, max, label) {
+  if (!/^[+-]?\d+$/.test(value) || +value < min || +value > max) throw Error("Некорректное значение " + label + ": " + value);
+  return Number(value);
+}
+function vt2Sections(text) {
+  const result = new Map();
+  let rows, info = false;
+  for (const [index, raw] of text.split(/\r\n|\n|\r/).entries()) {
+    const line = raw.trim();
+    if (!line) continue;
+    const key = line.toLowerCase();
+    if (info) { if (key === "[/info]") info = false; continue; }
+    if (key === "[info]") { info = true; rows = null; continue; }
+    if (/^\[.+\]$/.test(key)) {
+      const name = key.slice(1,-1).trim();
+      if (name === "module" && result.has(name)) throw Error("В VT2 два модуля (TurboSound). Конвертер поддерживает один AY.");
+      if (result.has(name)) throw Error("Раздел VT2 указан дважды: " + line);
+      rows = []; result.set(name,rows); continue;
+    }
+    if (rows) rows.push({line,number:index+1});
+  }
+  if (!result.has("module")) throw Error("В файле VT2 отсутствует раздел [Module].");
+  return result;
+}
+function vt2Note(s) {
+  if (s === "---") return -1;
+  if (s === "R--") return -2;
+  const m = /^([A-G])([-#])([1-8])$/.exec(s);
+  if (!m) throw Error("Неизвестная нота " + s);
+  const n = ({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[m[1]] + Number(m[2]==="#") + (Number(m[3])-1)*12;
+  if (n > 95) throw Error("Нота вне диапазона AY: " + s);
+  return n;
+}
+const vt2Hex = s => parseInt(s.replace(/\./g,"0"),16);
+function vt2Effect(id, delay, param, note, version) {
+  // Return opcode and trailing parameters. The note/end-of-row token goes between them.
+  const negative = [(-param)&255,255];
+  switch (id) {
+    case 1: return [1,delay,param,0];
+    case 2: return [1,delay,...negative];
+    case 3: return note >= 0 || (note === -1 && version >= 6) ? [2,delay,0,0,param,0] : [];
+    case 4: case 5: return [id-1,param];
+    case 6: return [5,param>>4,param&15];
+    case 9: return [8,delay,param,0];
+    case 10: return [8,delay,...negative];
+    case 11: return param ? [9,param] : [];
+    default: return []; // 0 and the reserved effect slots emit no tracker command.
+  }
+}
+class VT2 extends ModuleData {
+  constructor(text) {
+    super();
+    const sections = vt2Sections(text);
+    const header = Object.create(null);
+    for (const {line} of sections.get("module")) {
+      const pos = line.indexOf("=");
+      if (pos < 1) throw Error("Некорректная строка в [Module]: " + line);
+      header[line.slice(0,pos).trim().toLowerCase()] = line.slice(pos+1).trim();
+    }
+    const version = /^3\.(\d)/.exec(header.version || "3.6");
+    if (!version) throw Error("Неизвестная версия модуля VT2.");
+    this.version = +version[1];
+    this.setTables(vt2Number(header.notetable ?? "2",0,4,"NoteTable"));
+    this.title = header.title || "";
+    this.speed = vt2Number(header.speed ?? "6",1,255,"Speed");
+    this.clock = header.chipfreq ? vt2Number(header.chipfreq,100000,8000000,"ChipFreq") : 1750000;
+    this.hz = header.intfreq ? vt2Number(header.intfreq,1000,400000,"IntFreq")/1000 : 50;
+    this.decNoise = (header.noise || "HEX").toUpperCase() === "DEC";
+    this.loop = 0;
+    this.order = (header.playorder || "").split(",").map((entry,i) => {
+      let s = entry.trim();
+      if (/^L/i.test(s)) { this.loop=i; s=s.slice(1).trim(); }
+      return vt2Number(s,0,255,"PlayOrder");
+    });
+    if (this.order.length > 256) throw Error("Слишком много позиций в VT2.");
+    const bytes = [];
+    this.samples = Array(32).fill(null);
+    this.ornaments = Array(16).fill(null);
+    for (const [name,lines] of sections) {
+      const block = /^(sample|ornament)(\d+)$/.exec(name);
+      if (!block) continue;
+      const sample = block[1] === "sample";
+      const id = vt2Number(block[2],0,sample?31:15,name);
+      const spec = {address:bytes.length,loop:0,length:0};
+      if (sample) {
+        for (const {line,number} of lines) {
+          const m = /^([Tt.])([Nn.])([Ee.])\s+([+-]?)([0-9a-fA-F]+)([_^])\s+([+-]?)([0-9a-fA-F]+)([_^])\s+([0-9a-fA-F])([_+-])(?:\s+([Ll]))?$/.exec(line);
+          if (!m) throw Error("Некорректный сэмпл в строке " + number);
+          const tone = parseInt(m[5],16) * (m[4]==="-"?-1:1);
+          const noise = this.decNoise ? vt2Number(m[8],0,31,"Noise") : parseInt(m[8],16);
+          const shift = (m[7]==="-"?-noise:noise)&31;
+          const flags = (m[3]==="E"?0:1) | shift<<1 | (m[11]==="_"?0:m[11]==="+"?192:128);
+          const mixer = (m[1]==="T"?0:16) | (m[2]==="N"?0:128) | (m[9]==="^"?32:0) | (m[6]==="^"?64:0);
+          if (m[12]) spec.loop=spec.length;
+          bytes.push(flags,mixer|vt2Hex(m[10]),tone&255,(tone>>8)&255);
+          spec.length++;
+        }
+      } else {
+        const items = lines.map(x=>x.line).join(",").split(",");
+        for (let s of items) {
+          s=s.trim();
+          if (/^L/i.test(s)) {spec.loop=spec.length; s=s.slice(1).trim();}
+          bytes.push(vt2Number(s,-128,127,name)&255); spec.length++;
+        }
+      }
+      if (!spec.length || spec.length>256) throw Error("Неверная длина " + name);
+      (sample?this.samples:this.ornaments)[id] = spec;
+    }
+    const streams = new Map();
+    for (const id of new Set(this.order)) {
+      let rows = sections.get("pattern"+id);
+      if (!rows) rows=Array(64).fill({line:"....|..|--- .... ....|--- .... ....|--- .... ....",number:0});
+      if (!rows.length || rows.length>256) throw Error("Неверная длина паттерна " + id);
+      const channels = [[],[],[]], previous = channels.map(()=>({orn:-1,env:null}));
+      for (const {line,number} of rows) {
+        try {
+          const fields=line.toUpperCase().split("|").map(s=>s.trim());
+          if (fields.length!==5) throw Error("Ожидаются три канала.");
+          const env=this.envPeriod(fields[0]);
+          const noise=this.decNoise ? vt2Number(fields[1].replace(/\./g,"0"),0,31,"Noise") : vt2Hex(fields[1]);
+          if (!/^[\dA-F.]{2}$/.test(fields[1]) || noise>31) throw Error("Неверный период шума.");
+          for (let i=0;i<3;i++) {
+            const out=channels[i];
+            if (!out.length) out.push(0xb1,1); // every text row has its own command terminator
+            if (i===1) out.push(0x20+noise);
+            this.channelRow(fields[2+i],env,out,previous[i]);
+          }
+        } catch(e) { throw Error("VT2, строка " + number + ": " + e.message); }
+      }
+      streams.set(id,channels.map(out=>{
+        const start=bytes.length;
+        for (const v of out) bytes.push(v);
+        bytes.push(0); return start;
+      }));
+    }
+    this.patterns=this.order.map(id=>streams.get(id));
+    this.data=Uint8Array.from(bytes);
+  }
+  envPeriod(s) {
+    if (/^[\dA-F.]{4}$/.test(s)) return vt2Hex(s);
+    const n=vt2Note(s);
+    if (n<0) throw Error("Неизвестный период огибающей.");
+    // The editor's Pascal Round uses ties-to-even.
+    const x=this.tones[n]/16, floor=Math.floor(x);
+    return x-floor===0.5 ? floor+(floor&1) : Math.round(x);
+  }
+  channelRow(field,period,out,prev) {
+    const m=/^([A-GR#0-9-]{3})\s+([0-9A-V.])([0-9A-F.])([0-9A-F.])([0-9A-F.])\s+([0-9A-F.])([0-9A-F.])([0-9A-F.]{2})$/.exec(field);
+    if (!m) throw Error("Некорректное поле канала: " + field);
+    const note=vt2Note(m[1]), sample=m[2]==="."?0:parseInt(m[2],32);
+    const shape=vt2Hex(m[3]), orn=vt2Hex(m[4]), volume=vt2Hex(m[5]);
+    if (sample && note!==-1) out.push(0xd0+sample);
+    if ((shape || orn) && (prev.orn!==orn || (orn!==0 && note===-1))) {
+      out.push(0x40+orn); prev.orn=orn;
+    }
+    if (shape && shape!==15) {out.push(0xb1+shape,period>>8,period&255);prev.env=true;}
+    if (shape===15 && prev.env!==false) {out.push(0xb0);prev.env=false;}
+    if (volume) out.push(0xc0+volume);
+    const [effect,...args]=vt2Effect(vt2Hex(m[6]),vt2Hex(m[7]),vt2Hex(m[8]),note,this.version);
+    if (effect) out.push(effect);
+    out.push(note===-1?0xd0:note===-2?0xc0:0x50+note,...args);
+  }
+}
+function readModule(bytes, filename="") {
+  const start=String.fromCharCode(...bytes.subarray(0,96));
+  const bom16=(bytes[0]===255 && bytes[1]===254)||(bytes[0]===254 && bytes[1]===255);
+  if (!/\.vt2$/i.test(filename) && !bom16 && !/^(?:\xef\xbb\xbf)?\s*\[module\]/i.test(start)) return new PT3(bytes);
+  if (bytes.length>8*1024*1024) throw Error("VT2 превышает 8 МиБ.");
+  let text;
+  if (bom16) text=new TextDecoder(bytes[0]===255?"utf-16le":"utf-16be").decode(bytes);
+  else {
+    try { text=new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch { text=new TextDecoder("windows-1251").decode(bytes); }
+  }
+  return new VT2(text);
+}
+
+
 const PPQ = 9600;
 function vlq(value) {
   if (!Number.isSafeInteger(value) || value < 0 || value > 0x0fffffff) throw Error("Слишком большой интервал MIDI.");
@@ -441,9 +634,10 @@ function chunk(id, data) {
   const n = data.length;
   return Uint8Array.from([...Array.from(id, c => c.charCodeAt(0)), n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255, ...data]);
 }
+const midiText = new TextEncoder();
 class Track {
   constructor(name) {
-    this.time = 0; this.bytes = []; this.meta(0, 3, new TextEncoder().encode(name));
+    this.time = 0; this.bytes = []; this.meta(0, 3, midiText.encode(name));
   }
   add(t, ...bytes) {
     if (t < this.time) throw Error("Нарушен порядок MIDI-событий.");
@@ -453,8 +647,8 @@ class Track {
   finish(t) { this.meta(t, 47, []); return chunk("MTrk", this.bytes); }
 }
 class MidiVoice {
-  constructor(ch, options) {
-    this.channel = ch; this.options = options; this.track = new Track("AY " + "ABC"[ch]);
+  constructor(ch, options, name = "AY " + "ABC"[ch]) {
+    this.channel = ch; this.options = options; this.track = new Track(name);
     this.key = null; this.out = ch; this.bend = 8192; this.expression = -1;
     this.count = this.drums = this.rebases = 0;
     this.lastOrn = 0; this.source = "";
@@ -526,17 +720,54 @@ class MidiVoice {
   }
 }
 
+class InstrumentTracks {
+  constructor(options) {
+    this.options = options;
+    this.tracks = [new Map(), new Map(), new Map()];
+    this.active = [null, null, null];
+    this.voices = [];
+  }
+  write(t, ay, c) {
+    const tracks = this.tracks[ay];
+    const previous = this.active[ay];
+    if (c.score === null) {
+      previous?.stop(t);
+      this.active[ay] = null;
+      return;
+    }
+    let voice = tracks.get(c.sample);
+    if (!voice) {
+      // Up to 15 melodic channels per MIDI port. Channel 10 is reserved for drums.
+      const index = this.voices.length;
+      const slot = index % 15;
+      const channel = slot < 9 ? slot : slot + 1;
+      const instrument = "Instrument " + c.sample;
+      voice = new MidiVoice(channel, this.options, "AY " + "ABC"[ay] + " - " + instrument);
+      voice.track.meta(0, 4, midiText.encode(instrument));
+      const port = Math.floor(index / 15);
+      if (port) voice.track.meta(0, 33, [port]);
+      tracks.set(c.sample, voice);
+      this.voices.push(voice);
+    }
+    if (previous && previous !== voice) previous.stop(t);
+    voice.score(t, c);
+    this.active[ay] = voice;
+  }
+}
+
 function convert(data, settings = {}) {
-  const options = Object.assign({mode:"performance", hz:50, rows:4, range:2, clock:1750000, raw:true}, settings);
+  const m = data instanceof ModuleData ? data : readModule(data);
+  const options = Object.assign({mode:"performance", hz:m.hz ?? 50, rows:4, range:2, clock:m.clock ?? 1750000, raw:true}, settings);
   if (!["performance","score"].includes(options.mode) || ![2,12,24].includes(options.range) ||
       !Number.isFinite(options.hz) || options.hz < 1 || options.hz > 400 ||
       !Number.isInteger(options.rows) || options.rows < 1 || options.rows > 32 ||
       !Number.isFinite(options.clock) || options.clock < 100000 || options.clock > 8000000) {
     throw Error("Проверь параметры экспорта.");
   }
-  const m = new PT3(data), p = new Player(m);
-  const conductor = new Track(m.title || "PT3");
-  const voices = [0,1,2].map(i => new MidiVoice(i, options));
+  const p = new Player(m);
+  const conductor = new Track(m.title || (m instanceof VT2 ? "VT2" : "PT3"));
+  const instrumentTracks = options.mode === "score" && options.splitInstruments ? new InstrumentTracks(options) : null;
+  const voices = instrumentTracks?.voices ?? [0,1,2].map(i => new MidiVoice(i, options));
   let tempo = 0, rowStart = 0, nextRow = 0, rowTicks = 0;
   const lastRegs = new Uint8Array(14).fill(255);
   let registerFrames = 0;
@@ -558,48 +789,72 @@ function convert(data, settings = {}) {
       }
     }
     const t = Math.round(rowStart + phase*rowTicks/p.speed);
-    if (p.newPosition && p.pos === m.loop) conductor.meta(t, 6, new TextEncoder().encode("Loop start"));
+    if (p.newPosition && p.pos === m.loop) conductor.meta(t, 6, midiText.encode("Loop start"));
     if (options.raw && (p.frame === 1 || p.regs[13] !== 255 || p.regs.some((v,i) => i<13 && lastRegs[i]!==v))) {
       // Non-commercial sequencer-specific event: 7D "AYR1", R0..R13. FF = no R13 write.
       conductor.meta(t, 127, [0x7d,65,89,82,49,...p.regs]);
       lastRegs.set(p.regs); registerFrames++;
     }
-    for (const v of voices) {
-      if (options.mode === "score") v.score(t,p.channels[v.channel]);
-      else v.performance(t,p);
+    if (instrumentTracks) {
+      for (const [ay, c] of p.channels.entries()) {
+        if (c.volumeCommand !== null) {
+          const value = c.volumeCommand.toString(16).toUpperCase();
+          conductor.meta(t, 1, midiText.encode("AY " + "ABC"[ay] + " Volume " + value));
+        }
+        instrumentTracks.write(t, ay, c);
+      }
+    } else {
+      for (const v of voices) {
+        if (options.mode === "score") v.score(t,p.channels[v.channel]);
+        else v.performance(t,p);
+      }
     }
   }
   const end = Math.round(nextRow);
   for (const v of voices) { v.stop(end); if (options.mode === "performance") v.setBend(end,0); }
-  const parts = [chunk("MThd", [0,1,0,4,PPQ>>8,PPQ&255]), conductor.finish(end), ...voices.map(v=>v.track.finish(end))];
+  const trackCount = voices.length + 1;
+  const header = [0,1,trackCount>>8,trackCount&255,PPQ>>8,PPQ&255];
+  const parts = [chunk("MThd", header), conductor.finish(end), ...voices.map(v=>v.track.finish(end))];
   const bytes = new Uint8Array(parts.reduce((a,x)=>a+x.length,0));
   let offset = 0;
   for (const part of parts) { bytes.set(part,offset); offset += part.length; }
+  const notes = instrumentTracks
+    ? instrumentTracks.tracks.map(tracks => Array.from(tracks.values()).reduce((sum, voice) => sum+voice.count, 0))
+    : voices.map(voice => voice.count);
   return {bytes, frames:p.frame, seconds:p.frame/options.hz, positions:m.order.length, title:m.title,
-    notes:voices.map(v=>v.count), effects:Array.from(p.effects).sort(), registerFrames,
+    notes, effects:Array.from(p.effects).sort(), registerFrames,
     rebases:voices.reduce((a,v)=>a+v.rebases,0)};
 }
 
 </script>
 <script>
 const el=id=>document.getElementById(id);
-let current=null, serial=0;
+let current=null, serial=0, usingVT2=false;
+let pt3Timing={hz:"50",clock:"1750000"};
 function status(message,error=false){el("status").textContent=message;el("status").className=error?"error":"";}
 async function loadFile(file){
   if(!file)return;
   const ticket=++serial;
   current=null;el("save").disabled=true;el("filename").textContent=file.name;status("");
   try {
-    if(file.size>65536)throw Error("Поддерживается один AY, размер модуля до 64 КиБ.");
+    if(file.size>8*1024*1024)throw Error("Максимальный размер файла — 8 МиБ.");
     const data=new Uint8Array(await file.arrayBuffer());
     if(ticket!==serial)return;
-    const parsed=new PT3(data);
-    current={data,name:file.name.replace(/\.[^.]+$/,"")||"song"};el("save").disabled=false;
+    const parsed=readModule(data,file.name);
+    if (!usingVT2) pt3Timing={hz:el("hz").value,clock:el("clock").value};
+    usingVT2=parsed instanceof VT2;
+    el("hz").value=usingVT2 ? parsed.hz : pt3Timing.hz;
+    el("clock").value=usingVT2 ? parsed.clock : pt3Timing.clock;
+    current={module:parsed,name:file.name.replace(/\.[^.]+$/,"")||"song"};el("save").disabled=false;
     status((parsed.title?parsed.title+" · ":"")+"Позиций: "+parsed.order.length);
   } catch(e){if(ticket===serial)status(e.message,true);}
 }
 el("pick").onclick=()=>el("file").click();
 el("file").onchange=e=>loadFile(e.target.files[0]);
+const selectedMode=()=>document.querySelector("input[name=mode]:checked").value;
+function updateMode(){el("instrument-options").hidden=selectedMode()!=="score";}
+for(const input of document.querySelectorAll("input[name=mode]")) input.addEventListener("change",updateMode);
+updateMode();
 const drop=el("drop");
 for(const event of ["dragenter","dragover","dragleave","drop"]) window.addEventListener(event,e=>e.preventDefault());
 drop.ondragover=()=>drop.classList.add("drag");
@@ -608,13 +863,13 @@ drop.ondrop=e=>{drop.classList.remove("drag");loadFile(e.dataTransfer.files[0]);
 el("save").onclick=async()=>{
   if(!current)return;
   const job=current, ticket=serial;
-  const settings={mode:document.querySelector("input[name=mode]:checked").value,rows:+el("rows").value,
+  const settings={mode:selectedMode(),splitInstruments:el("split-instruments").checked,rows:+el("rows").value,
     hz:+el("hz").value,clock:+el("clock").value,range:+el("range").value,raw:el("raw").checked};
   el("save").disabled=true;status("Конвертирую…");
   await new Promise(resolve=>setTimeout(resolve,20));
   if(ticket!==serial)return;
   try {
-    const song=convert(job.data,settings);
+    const song=convert(job.module,settings);
     const url=URL.createObjectURL(new Blob([song.bytes],{type:"audio/midi"}));
     const a=document.createElement("a");a.href=url;a.download=job.name+"-"+settings.mode+".mid";
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
