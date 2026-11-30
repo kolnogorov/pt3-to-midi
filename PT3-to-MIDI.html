@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PT3 → MIDI</title>
+<style>
+:root{color-scheme:dark;--bg:#141a20;--panel:#202930;--edge:#45545f;--dim:#b6c4cc;--ink:#f1f6f8;--green:#b3f5b6;--mono:Consolas,ui-monospace,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:770px;margin:clamp(24px,6vh,72px) auto;padding:0 22px 40px}h1{font:650 clamp(36px,8vw,64px)/1.1 var(--mono);letter-spacing:-.055em;margin:0}.arrow{color:var(--green)}
+p{margin:8px 0 18px;color:var(--dim)}.drop{border:1px dashed #7e929d;background:#1c252b;border-radius:10px;padding:24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin:24px 0}
+.drag{background:#283e34;border-color:var(--green)}button,select,input{font:inherit}button{cursor:pointer;border:0;border-radius:5px;padding:11px 18px;font-weight:650}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #edd58c;outline-offset:3px}#pick{background:#e6eef1;color:#152028}#filename{overflow-wrap:anywhere;color:var(--dim)}
+fieldset{border:0;padding:0;margin:22px 0}legend{font-weight:650;margin-bottom:10px;padding:0}.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}.choice{display:block;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:15px;cursor:pointer}.choice:has(input:checked){border-color:var(--green)}input{accent-color:var(--green)}.choice b{margin-left:5px}.choice span{display:block;color:var(--dim);font-size:14px;margin:6px 0 0 25px}
+details{border-block-start:1px solid var(--edge);padding:13px 0}summary{cursor:pointer;font-weight:600}.options{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.options label{display:grid;gap:5px;font-size:14px;color:var(--dim)}select,input[type=number]{padding:8px;border:1px solid var(--edge);color:var(--ink);background:var(--panel);border-radius:4px;width:100%}small{display:block;color:var(--dim);font-size:13px;margin:4px 0}.foot{margin-top:22px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}#save{background:var(--green);color:#0c2617}button:disabled{opacity:.45;cursor:default}#status{margin-top:15px;white-space:pre-line;color:var(--green);font:14px/1.5 var(--mono)}#status.error{color:#ffa6a6}code{font-family:var(--mono)}a{color:var(--green)}@media(max-width:530px){.modes,.options{grid-template-columns:1fr}.drop{padding:16px}}
+</style>
+<main>
+<h1>PT3 <span class="arrow">→</span> MIDI</h1>
+<p>Три партии AY из Vortex Tracker для Piano Roll.</p>
+<div class="drop" id="drop"><button type="button" id="pick">Открыть PT3</button><span id="filename">или перетащи модуль сюда</span><input id="file" type="file" accept=".pt3,.m,application/octet-stream" hidden></div>
+<fieldset><legend>Что перенести</legend><div class="modes">
+<label class="choice"><input type="radio" name="mode" value="performance" checked><b>Исполнение AY</b><span>Орнаменты, слайды, гейт и динамика по кадрам.</span></label>
+<label class="choice"><input type="radio" name="mode" value="score"><b>Ноты паттернов</b><span>Ноты, паузы и повторные атаки ровно в тех строках, где их ввёл автор.</span></label>
+</div></fieldset>
+<details><summary>Параметры MIDI</summary>
+<div class="options">
+<label>Строк на четверть<select id="rows"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option><option>12</option><option>16</option></select></label>
+<label>Частота проигрывателя, Гц<input type="number" id="hz" value="50" min="1" max="400" step="any"></label>
+<label>Частота AY, Гц<input type="number" id="clock" value="1750000" min="100000" max="8000000"></label>
+<label>Диапазон Pitch Bend<select id="range"><option value="2">±2 полутона</option><option value="12">±12 полутонов</option><option value="24">±24 полутона</option></select></label>
+</div>
+<label><input id="raw" type="checkbox" checked> Сохранить регистры AY в метаданных MIDI</label>
+<small>Обычный MIDI-синтезатор играет ноты и контроллеры. Метаданные содержат также шум, аппаратную огибающую и записи R13.</small>
+</details>
+<details><summary>Как читать результат в DAW</summary>
+<p>Открой весь MIDI-файл, чтобы получить партии AY A, B и C с картой темпа. Конвертер проходит список позиций один раз и отмечает начало петли маркером. Число строк на четверть задаёт сетку такта.</p>
+<p>В режиме исполнения три тоновых канала получают Pitch Bend и CC11 (Expression). Если синтезатор игнорирует MIDI-настройку диапазона изгиба, выставь на нём тот же диапазон вручную. При выходе за диапазон конвертер начинает новую ноту. В режиме нот паттернов остаются авторские ноты и громкость на атаке.</p>
+<p>Чистые шумовые удары идут на MIDI-канал 10: A → бочка (36), B → малый (38), C → закрытый хэт (42). Это фиксированные назначения, которые можно заменить в DAW. При смешении тона и шума в MIDI звучит тон. Для периодической огибающей без тона высота берётся из её периода. Форму волны и фазу обычный синтезатор передаёт приблизительно.</p>
+</details>
+<div class="foot"><button type="button" id="save" disabled>Скачать MIDI</button></div>
+<div id="status" role="status" aria-live="polite"></div>
+</main>
+<script>
+/*
+PT3 MIDI exporter, interface, tests and the included demonstration tune:
+Copyright (c) 2026 PT3 MIDI exporter contributors. Released under the MIT License below.
+
+Playback algorithm and standard pitch/volume tables adapted from the PT3 player by Sergey Bulba and Volutar.
+https://github.com/Volutar/pt3player
+
+MIT License
+
+Copyright (c) 2023 Volutar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Vortex Tracker II by Sergey Bulba and Ivan Pirog served as a playback reference.
+https://github.com/ivanpirog/vortextracker
+
+*/
+// PT3 pitch and volume tables. See the included NOTICE.
+const tables = {
+  "35": [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+    0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2,
+    0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3,
+    0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4,
+    0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5,
+    0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6,
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+    0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8,
+    0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 7, 8, 8, 9,
+    0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10,
+    0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7, 8, 9, 10, 10, 11,
+    0, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 10, 11, 12,
+    0, 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13,
+    0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11, 12, 13, 14,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+  ],
+  "33_34": [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+    0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2,
+    0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3,
+    0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4,
+    0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5,
+    0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 6,
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7,
+    0, 0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7, 7, 8,
+    0, 0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 6, 7, 8, 8, 9,
+    0, 0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 8, 8, 9, 10,
+    0, 0, 1, 2, 3, 3, 4, 5, 6, 6, 7, 8, 9, 9, 10, 11,
+    0, 0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12,
+    0, 0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11, 12, 13,
+    0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+  ],
+  "PT_33_34r": [
+    3105, 2931, 2766, 2611, 2464, 2326, 2195, 2072, 1956, 1846, 1742, 1645,
+    1552, 1465, 1383, 1305, 1232, 1163, 1097, 1036, 978, 923, 871, 822,
+    776, 732, 691, 652, 616, 581, 548, 518, 489, 461, 435, 411,
+    388, 366, 345, 326, 308, 290, 274, 259, 244, 230, 217, 205,
+    194, 183, 172, 163, 154, 145, 137, 129, 122, 115, 108, 102,
+    97, 91, 86, 81, 77, 72, 68, 64, 61, 57, 54, 51,
+    48, 45, 43, 40, 38, 36, 34, 32, 30, 28, 27, 25,
+    24, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12
+  ],
+  "PT_34_35": [
+    3106, 2931, 2767, 2611, 2465, 2327, 2196, 2073, 1956, 1847, 1743, 1645,
+    1553, 1466, 1383, 1306, 1232, 1163, 1098, 1036, 978, 923, 871, 823,
+    776, 733, 692, 653, 616, 582, 549, 518, 489, 462, 436, 411,
+    388, 366, 346, 326, 308, 291, 274, 259, 245, 231, 218, 206,
+    194, 183, 173, 163, 154, 145, 137, 130, 122, 115, 109, 103,
+    97, 92, 86, 82, 77, 73, 69, 65, 61, 58, 54, 51,
+    49, 46, 43, 41, 39, 36, 34, 32, 31, 29, 27, 26,
+    24, 23, 22, 20, 19, 18, 17, 16, 15, 14, 13, 12
+  ],
+  "ST": [
+    3832, 3600, 3424, 3200, 3032, 2856, 2696, 2544, 2400, 2272, 2136, 2016,
+    1916, 1800, 1712, 1600, 1516, 1428, 1348, 1272, 1200, 1136, 1068, 1021,
+    958, 900, 856, 800, 758, 714, 674, 636, 600, 568, 534, 504,
+    479, 450, 428, 400, 379, 357, 337, 318, 300, 284, 266, 252,
+    239, 225, 214, 200, 189, 178, 168, 159, 150, 142, 133, 126,
+    119, 112, 107, 100, 94, 89, 84, 79, 75, 71, 66, 63,
+    59, 56, 53, 50, 47, 44, 42, 39, 37, 35, 33, 31,
+    29, 28, 26, 25, 23, 22, 21, 19, 18, 17, 16, 15
+  ],
+  "ASM_34r": [
+    3390, 3200, 3020, 2850, 2690, 2540, 2396, 2262, 2136, 2016, 1902, 1796,
+    1695, 1600, 1510, 1425, 1345, 1270, 1198, 1131, 1068, 1008, 951, 898,
+    847, 800, 755, 712, 673, 635, 599, 566, 534, 504, 476, 449,
+    424, 400, 377, 356, 336, 317, 300, 283, 267, 252, 238, 224,
+    212, 200, 189, 178, 168, 159, 150, 141, 133, 126, 119, 112,
+    106, 100, 94, 89, 84, 80, 75, 71, 67, 63, 60, 56,
+    53, 50, 47, 45, 42, 40, 38, 36, 34, 32, 30, 29,
+    27, 26, 25, 24, 21, 20, 19, 18, 17, 16, 15, 14
+  ],
+  "ASM_34_35": [
+    3344, 3157, 2980, 2812, 2655, 2506, 2365, 2232, 2107, 1989, 1877, 1772,
+    1672, 1578, 1490, 1406, 1327, 1253, 1182, 1116, 1053, 994, 939, 886,
+    836, 789, 745, 703, 664, 626, 591, 558, 527, 497, 469, 443,
+    418, 395, 372, 352, 332, 313, 296, 279, 263, 249, 235, 221,
+    209, 197, 186, 176, 166, 157, 148, 140, 132, 124, 117, 111,
+    105, 99, 93, 88, 83, 78, 74, 70, 66, 62, 59, 55,
+    52, 49, 47, 44, 41, 39, 37, 35, 33, 31, 29, 28,
+    26, 25, 23, 22, 21, 20, 18, 17, 16, 15, 14, 13
+  ],
+  "REAL_34r": [
+    3290, 3106, 2931, 2767, 2611, 2465, 2327, 2196, 2073, 1956, 1847, 1743,
+    1645, 1553, 1466, 1383, 1306, 1232, 1163, 1098, 1036, 978, 923, 871,
+    823, 776, 733, 692, 653, 616, 582, 549, 518, 489, 462, 436,
+    411, 388, 366, 346, 326, 308, 291, 275, 259, 245, 231, 218,
+    206, 194, 183, 173, 163, 154, 145, 137, 130, 122, 115, 109,
+    103, 97, 92, 86, 82, 77, 73, 69, 65, 61, 58, 54,
+    51, 49, 46, 43, 41, 39, 36, 34, 32, 31, 29, 27,
+    26, 24, 23, 22, 20, 19, 18, 17, 16, 15, 14, 13
+  ],
+  "REAL_34_35": [
+    3290, 3106, 2931, 2767, 2611, 2465, 2327, 2196, 2073, 1956, 1847, 1743,
+    1645, 1553, 1466, 1383, 1306, 1232, 1163, 1098, 1036, 978, 923, 871,
+    823, 776, 733, 692, 653, 616, 582, 549, 518, 489, 462, 436,
+    411, 388, 366, 346, 326, 308, 291, 274, 259, 245, 231, 218,
+    206, 194, 183, 173, 163, 154, 145, 137, 130, 122, 115, 109,
+    103, 97, 92, 86, 82, 77, 73, 69, 65, 61, 58, 54,
+    51, 49, 46, 43, 41, 39, 36, 34, 32, 31, 29, 27,
+    26, 24, 23, 22, 20, 19, 18, 17, 16, 15, 14, 13
+  ]
+};
+
+
+// Vortex Tracker II natural tuning, generated using its octave ratios.
+tables.NATURAL = [
+    2880, 2700, 2560, 2400, 2304, 2160, 2025, 1920, 1800, 1728, 1620, 1536,
+    1440, 1350, 1280, 1200, 1152, 1080, 1013, 960, 900, 864, 810, 768,
+    720, 675, 640, 600, 576, 540, 506, 480, 450, 432, 405, 384,
+    360, 338, 320, 300, 288, 270, 253, 240, 225, 216, 203, 192,
+    180, 169, 160, 150, 144, 135, 127, 120, 113, 108, 101, 96,
+    90, 84, 80, 75, 72, 68, 63, 60, 56, 54, 51, 48,
+    45, 42, 40, 38, 36, 34, 32, 30, 28, 27, 25, 24,
+    23, 21, 20, 19, 18, 17, 16, 15, 14, 14, 13, 12
+];
+
+
+// Compiled PT3, single AY. All module addresses are relative to the start of the file.
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const signed8 = value => (value << 24) >> 24;
+const signed16 = value => (value << 16) >> 16;
+
+class PT3 {
+  constructor(bytes) {
+    this.data = bytes;
+    if (bytes.length < 204) throw Error("Файл слишком короткий для модуля PT3.");
+    const text = (start, length) => String.fromCharCode(...bytes.slice(start, start + length));
+    if (/^(02|03)TS$/.test(text(bytes.length - 4, 4)) || (bytes[98] !== 32 && bytes[98] !== 0)) {
+      throw Error("Этот файл может содержать несколько AY. Поддерживаются отдельные модули для одного чипа.");
+    }
+    if (bytes.length > 65536) throw Error("Модуль для одного AY должен помещаться в 64 КиБ.");
+    this.version = /^ProTracker 3\.\d/i.test(text(0, 14)) ? Number(text(13, 1)) : 6;
+    this.title = text(30, 32).replace(/[\x00-\x1f]/g, " ").trim();
+    const old = this.version <= 3;
+    const names = [old ? "PT_33_34r" : "PT_34_35", "ST", old ? "ASM_34r" : "ASM_34_35",
+      old ? "REAL_34r" : "REAL_34_35", "NATURAL"];
+    this.tones = tables[names[bytes[99]]];
+    if (!this.tones) throw Error("Неизвестная таблица частот PT3: " + bytes[99]);
+    this.volumes = tables[this.version <= 4 ? "33_34" : "35"];
+    this.speed = bytes[100] || 256;
+    this.loop = bytes[102];
+    const end = bytes.indexOf(255, 201);
+    if (end <= 201 || end - 201 > 255) throw Error("Повреждён список позиций PT3.");
+    this.order = Array.from(bytes.slice(201, end));
+    this.directory = this.word(103);
+    if (this.loop >= this.order.length || this.directory <= end) throw Error("Неверный заголовок PT3.");
+    this.patterns = this.order.map(id => {
+      if (id % 3) throw Error("Неверный номер паттерна.");
+      return [0,1,2].map(ch => {
+        const pos = this.word(this.directory + (id + ch) * 2);
+        this.byte(pos);
+        if (pos <= end) throw Error("Неверный адрес канала паттерна.");
+        return pos;
+      });
+    });
+    this.samples = this.instruments(105, 32, 4);
+    this.ornaments = this.instruments(169, 16, 1);
+  }
+  byte(i) {
+    if (i < 0 || i >= this.data.length) throw Error("Указатель за пределами файла PT3.");
+    return this.data[i];
+  }
+  word(i) { return this.byte(i) + 256 * this.byte(i + 1); }
+  instruments(start, count, stride) {
+    return Array.from({length:count}, (_, i) => {
+      const address = this.word(start + i * 2);
+      if (!address) return null;
+      const loop = this.byte(address), length = this.byte(address + 1) || 256;
+      if (loop >= length) throw Error("Некорректная петля инструмента " + i);
+      this.byte(address + 1 + length * stride);
+      return {address:address + 2, loop, length};
+    });
+  }
+}
+
+function resetVoice(c) {
+  Object.assign(c, {spos:0, opos:0, ampSlide:0, noiseSlide:0, envSlide:0,
+    slideCount:0, slide:0, toneAccum:0, gateCount:0, target:null});
+}
+
+class Player {
+  constructor(module) {
+    this.m = module;
+    this.pos = 0;
+    this.speed = module.speed;
+    this.frame = 0;
+    this.row = 0;
+    this.inRow = 0;
+    this.noiseBase = this.noiseAdd = this.envBase = this.envOffset = this.envCount = 0;
+    this.shape = 0;
+    this.effects = new Set();
+    this.regs = new Uint8Array(14);
+    this.channels = module.patterns[0].map(ptr => {
+      const c = {ptr, sample:1, orn:0, volume:15, note:0, active:false, env:false,
+        skip:0, wait:1, period:0, score:null, onTime:0, offTime:0};
+      resetVoice(c);
+      return c;
+    });
+  }
+  envelope(c, shape, high, low) {
+    c.env = true;
+    this.shape = this.regs[13] = shape;
+    this.envBase = high * 256 + low;
+    this.envOffset = this.envCount = 0;
+  }
+  decode(c) {
+    const m = this.m, effects = [];
+    const next = () => m.byte(c.ptr++);
+    const nextWord = () => { const lo = next(); return lo + 256 * next(); };
+    const samplePair = () => {
+      const n = next();
+      if ((n & 1) || n > 62) throw Error("Некорректный номер сэмпла PT3.");
+      return n / 2;
+    };
+    const previousNote = c.note, previousSlide = c.slide;
+    let done = false;
+    for (let length = 0; !done; length++) {
+      if (length > 256) throw Error("Слишком длинная команда строки PT3.");
+      const op = next();
+      if (op >= 0xf0) {
+        c.orn = op - 0xf0; c.opos = 0; c.env = false; c.sample = samplePair();
+      } else if (op > 0xd0) c.sample = op - 0xd0;
+      else if (op === 0xd0) done = true;
+      else if (op > 0xc0) c.volume = op & 15;
+      else if (op === 0xc0) {
+        resetVoice(c); c.active = false; c.score = null; done = true;
+      } else if (op >= 0xb2) {
+        this.envelope(c, op - 0xb1, next(), next()); c.opos = 0;
+      } else if (op === 0xb1) c.skip = next();
+      else if (op === 0xb0) { c.env = false; c.opos = 0; }
+      else if (op >= 0x50) {
+        resetVoice(c); c.note = c.score = op - 0x50; c.active = c.attack = true; done = true;
+      } else if (op >= 0x40) { c.orn = op & 15; c.opos = 0; }
+      else if (op >= 0x20) this.noiseBase = op - 0x20;
+      else if (op >= 0x10) {
+        if (op > 0x10) this.envelope(c, op - 0x10, next(), next());
+        else c.env = false;
+        c.opos = 0; c.sample = samplePair();
+      } else if ([1,2,3,4,5,8,9].includes(op)) effects.push(op);
+      else throw Error("Неизвестный байт команды 0x" + op.toString(16) + " по адресу " + (c.ptr-1));
+    }
+    for (const op of effects.reverse()) {
+      this.effects.add(op);
+      switch (op) {
+        case 1:
+          c.slideDelay = next(); c.slideCount = c.slideDelay || (m.version >= 7 ? 1 : 0);
+          c.step = signed16(nextWord()); c.target = null; c.gateCount = 0; break;
+        case 2: {
+          c.porta = true; c.gateCount = 0; c.slideCount = c.slideDelay = next();
+          nextWord(); // Stored distance in older compilers. Playback recomputes it.
+          const step = Math.abs(signed16(nextWord()));
+          c.target = c.note;
+          c.delta = m.tones[c.note] - m.tones[previousNote];
+          c.note = previousNote;
+          if (m.version >= 6) c.slide = previousSlide;
+          c.step = c.delta < c.slide ? -step : step;
+          break;
+        }
+        case 3: c.spos = next(); break;
+        case 4: c.opos = next(); break;
+        case 5:
+          c.gateCount = c.onTime = next(); c.offTime = next();
+          c.slide = c.slideCount = 0; break;
+        case 8:
+          this.envCount = this.envDelay = next(); this.envStep = signed16(nextWord()); break;
+        case 9: this.speed = next() || 256; break;
+      }
+    }
+    c.wait = c.skip || 256;
+  }
+  voice(c, i) {
+    const m = this.m, r = this.regs;
+    c.audibleFrame = c.active;
+    let level = 0;
+    c.ornOffset = 0;
+    if (c.active) {
+      const s = m.samples[c.sample], o = m.ornaments[c.orn];
+      const valid = s && c.spos < s.length;
+      const p = valid ? s.address + c.spos * 4 : 0;
+      const flags = valid ? m.byte(p) : 1, mix = valid ? m.byte(p+1) : 0x90;
+      const toneAdd = valid ? signed16(m.word(p+2) + c.toneAccum) : 0;
+      if (mix & 64) c.toneAccum = toneAdd;
+      c.ornOffset = o && c.opos < o.length ? signed8(m.byte(o.address + c.opos)) : 0;
+      const note = clamp(signed8(c.note + c.ornOffset), 0, 95);
+      c.period = (m.tones[note] + toneAdd + c.slide) & 4095;
+      if (c.slideCount > 0 && --c.slideCount === 0) {
+        c.slide = signed16(c.slide + c.step);
+        c.slideCount = c.slideDelay;
+        if (c.target !== null && (c.step < 0 ? c.slide <= c.delta : c.slide >= c.delta)) {
+          c.note = c.target; c.slide = c.slideCount = 0; c.target = null;
+        }
+      }
+      if (flags & 128) c.ampSlide = clamp(c.ampSlide + (flags & 64 ? 1 : -1), -15, 15);
+      level = m.volumes[c.volume * 16 + clamp((mix & 15) + c.ampSlide, 0, 15)];
+      if (!(flags & 1) && c.env) level |= 16;
+      if (mix & 16) r[7] |= 1 << i;
+      if (mix & 128) {
+        r[7] |= 8 << i;
+        const delta = ((flags << 26) >> 27) + c.envSlide; // signed five-bit field in bits 1..5
+        const envByte = delta & 255;
+        if (mix & 32) c.envSlide = envByte;
+        this.envAdd += envByte;
+      } else {
+        this.noiseAdd = ((flags >> 1) + c.noiseSlide) & 255;
+        if (mix & 32) c.noiseSlide = this.noiseAdd;
+      }
+      if (s && ++c.spos >= s.length) c.spos = s.loop;
+      if (o && ++c.opos >= o.length) c.opos = o.loop;
+    }
+    r[i*2] = c.period;
+    r[i*2+1] = c.period >> 8;
+    r[8+i] = level;
+    if (c.gateCount > 0 && --c.gateCount === 0) {
+      c.active = !c.active;
+      c.gateCount = c.active ? c.onTime : c.offTime;
+    }
+  }
+  tick() {
+    const r = this.regs;
+    r[7] = 0; r[13] = 255;
+    this.envAdd = 0;
+    this.newRow = this.inRow === 0;
+    this.newPosition = this.frame === 0;
+    this.channels.forEach(c => { c.attack = false; c.porta = false; });
+    if (this.newRow) {
+      const a = this.channels[0];
+      if (a.wait === 1 && this.m.byte(a.ptr) === 0) {
+        if (++this.pos === this.m.order.length) return false;
+        const pointers = this.m.patterns[this.pos];
+        this.channels.forEach((c,i) => { c.ptr = pointers[i]; });
+        this.noiseBase = 0; this.newPosition = true;
+      }
+      for (const c of this.channels) if (--c.wait === 0) this.decode(c);
+    }
+    this.channels.forEach((c,i) => this.voice(c,i));
+    r[6] = (this.noiseBase + this.noiseAdd) & 31;
+    // The Spectrum replayer wraps the sum to one signed byte before adding the period.
+    const env = this.envBase + signed8(this.envAdd) + this.envOffset;
+    r[11] = env; r[12] = env >> 8;
+    if (this.envCount > 0 && --this.envCount === 0) {
+      this.envOffset = signed16(this.envOffset + this.envStep);
+      this.envCount = this.envDelay;
+    }
+    this.inRow++;
+    if (this.inRow === this.speed) { this.inRow = 0; this.row++; }
+    this.frame++;
+    return true;
+  }
+}
+
+
+const PPQ = 9600;
+function vlq(value) {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0x0fffffff) throw Error("Слишком большой интервал MIDI.");
+  const result = [value & 127];
+  while ((value = Math.floor(value / 128))) result.unshift((value & 127) | 128);
+  return result;
+}
+function chunk(id, data) {
+  const n = data.length;
+  return Uint8Array.from([...Array.from(id, c => c.charCodeAt(0)), n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255, ...data]);
+}
+class Track {
+  constructor(name) {
+    this.time = 0; this.bytes = []; this.meta(0, 3, new TextEncoder().encode(name));
+  }
+  add(t, ...bytes) {
+    if (t < this.time) throw Error("Нарушен порядок MIDI-событий.");
+    this.bytes.push(...vlq(t - this.time), ...bytes); this.time = t;
+  }
+  meta(t, type, data) { this.add(t, 255, type, ...vlq(data.length), ...data); }
+  finish(t) { this.meta(t, 47, []); return chunk("MTrk", this.bytes); }
+}
+class MidiVoice {
+  constructor(ch, options) {
+    this.channel = ch; this.options = options; this.track = new Track("AY " + "ABC"[ch]);
+    this.key = null; this.out = ch; this.bend = 8192; this.expression = -1;
+    this.count = this.drums = this.rebases = 0;
+    this.lastOrn = 0; this.source = "";
+    if (options.mode === "performance") {
+      this.track.add(0, 0xc0 + ch, 80); // GM square lead; may be reassigned in a DAW.
+      for (const [cc,n] of [[101,0],[100,0],[6,options.range],[38,0],[101,127],[100,127]]) {
+        this.track.add(0, 0xb0+ch, cc, n);
+      }
+    }
+  }
+  stop(t) {
+    if (this.key !== null) this.track.add(t, 0x80+this.out, this.key, 0);
+    this.key = null; this.source = "";
+  }
+  start(t, out, key, velocity, source) {
+    this.track.add(t, 0x90+out, key, velocity);
+    this.out = out; this.key = key; this.source = source; this.count++;
+    if (out === 9) this.drums++;
+  }
+  setExpression(t, value) {
+    if (value !== this.expression) this.track.add(t, 0xb0+this.channel, 11, value);
+    this.expression = value;
+  }
+  setBend(t, delta) {
+    const value = clamp(Math.round(8192 + delta * 8192 / this.options.range), 0, 16383);
+    if (value !== this.bend) this.track.add(t, 0xe0+this.channel, value & 127, value >> 7);
+    this.bend = value;
+  }
+  score(t, c) {
+    if (c.score === null) { this.stop(t); return; }
+    if (c.attack || this.key === null) {
+      this.stop(t); this.start(t, this.channel, 24+c.score, Math.max(1, Math.round(c.volume*127/15)), "score");
+    }
+  }
+  performance(t, p) {
+    const i = this.channel, c = p.channels[i], r = p.regs;
+    const env = Boolean(r[8+i] & 16), amplitude = r[8+i] & 15;
+    if (!c.audibleFrame || !(amplitude || env)) { this.stop(t); return; }
+    const tone = !(r[7] & (1<<i)), noise = !(r[7] & (8<<i));
+    const previousOrn = this.lastOrn;
+    this.lastOrn = c.ornOffset;
+    let source, freq;
+    if (tone) {
+      source = "tone"; freq = this.options.clock / (16 * Math.max(1,c.period));
+    } else if (env && [8,10,12,14].includes(p.shape)) {
+      source = "envelope";
+      const period = Math.max(0.5, r[11]+256*r[12]);
+      const divisor = [10,14].includes(p.shape) ? 512 : 256;
+      freq = this.options.clock / (divisor * period);
+    } else if (noise) {
+      // A unique GM key for each AY voice avoids overlapping note-offs on MIDI channel 10.
+      const key = [36,38,42][i];
+      if (this.source !== "noise" || c.attack) {
+        this.stop(t); this.start(t, 9, key, env ? 100 : Math.max(1,Math.round(amplitude*127/15)), "noise");
+      }
+      return;
+    } else { this.stop(t); return; }
+    const pitch = 69 + 12 * Math.log2(freq / 440);
+    if (pitch < -0.5 || pitch > 127.5) { this.stop(t); return; }
+    const key = clamp(Math.round(pitch), 0, 127);
+    const ornAttack = source === "tone" && previousOrn !== c.ornOffset && key !== this.key;
+    const rebase = this.key !== null && Math.abs(pitch-this.key) > this.options.range;
+    const attack = this.source !== source || (c.attack && !c.porta) || ornAttack || rebase;
+    if (rebase && !ornAttack && !c.attack && this.source === source) this.rebases++;
+    if (attack) this.stop(t);
+    this.setExpression(t, env ? 127 : Math.round(amplitude*127/15));
+    this.setBend(t, pitch - (attack ? key : this.key));
+    if (attack) this.start(t, this.channel, key, 100, source);
+  }
+}
+
+function convert(data, settings = {}) {
+  const options = Object.assign({mode:"performance", hz:50, rows:4, range:2, clock:1750000, raw:true}, settings);
+  if (!["performance","score"].includes(options.mode) || ![2,12,24].includes(options.range) ||
+      !Number.isFinite(options.hz) || options.hz < 1 || options.hz > 400 ||
+      !Number.isInteger(options.rows) || options.rows < 1 || options.rows > 32 ||
+      !Number.isFinite(options.clock) || options.clock < 100000 || options.clock > 8000000) {
+    throw Error("Проверь параметры экспорта.");
+  }
+  const m = new PT3(data), p = new Player(m);
+  const conductor = new Track(m.title || "PT3");
+  const voices = [0,1,2].map(i => new MidiVoice(i, options));
+  let tempo = 0, rowStart = 0, nextRow = 0, rowTicks = 0;
+  const lastRegs = new Uint8Array(14).fill(255);
+  let registerFrames = 0;
+  for (;;) {
+    const phase = p.inRow;
+    if (!p.tick()) break;
+    if (p.frame > 250000) throw Error("Достигнут предел длительности в 250 000 кадров.");
+    if (p.newRow) {
+      rowStart = nextRow;
+      const micros = 1000000 * p.speed * options.rows / options.hz;
+      // MIDI stores tempo in 24 bits. For very slow tracker speeds use more grid ticks per row.
+      const stretch = Math.max(1, Math.ceil(micros / 0xffffff));
+      rowTicks = PPQ * stretch / options.rows;
+      nextRow = rowStart + rowTicks;
+      const adjusted = Math.round(micros / stretch);
+      if (adjusted !== tempo) {
+        tempo = adjusted;
+        conductor.meta(Math.round(rowStart), 81, [tempo>>16,(tempo>>8)&255,tempo&255]);
+      }
+    }
+    const t = Math.round(rowStart + phase*rowTicks/p.speed);
+    if (p.newPosition && p.pos === m.loop) conductor.meta(t, 6, new TextEncoder().encode("Loop start"));
+    if (options.raw && (p.frame === 1 || p.regs[13] !== 255 || p.regs.some((v,i) => i<13 && lastRegs[i]!==v))) {
+      // Non-commercial sequencer-specific event: 7D "AYR1", R0..R13. FF = no R13 write.
+      conductor.meta(t, 127, [0x7d,65,89,82,49,...p.regs]);
+      lastRegs.set(p.regs); registerFrames++;
+    }
+    for (const v of voices) {
+      if (options.mode === "score") v.score(t,p.channels[v.channel]);
+      else v.performance(t,p);
+    }
+  }
+  const end = Math.round(nextRow);
+  for (const v of voices) { v.stop(end); if (options.mode === "performance") v.setBend(end,0); }
+  const parts = [chunk("MThd", [0,1,0,4,PPQ>>8,PPQ&255]), conductor.finish(end), ...voices.map(v=>v.track.finish(end))];
+  const bytes = new Uint8Array(parts.reduce((a,x)=>a+x.length,0));
+  let offset = 0;
+  for (const part of parts) { bytes.set(part,offset); offset += part.length; }
+  return {bytes, frames:p.frame, seconds:p.frame/options.hz, positions:m.order.length, title:m.title,
+    notes:voices.map(v=>v.count), effects:Array.from(p.effects).sort(), registerFrames,
+    rebases:voices.reduce((a,v)=>a+v.rebases,0)};
+}
+
+</script>
+<script>
+const el=id=>document.getElementById(id);
+let current=null, serial=0;
+function status(message,error=false){el("status").textContent=message;el("status").className=error?"error":"";}
+async function loadFile(file){
+  if(!file)return;
+  const ticket=++serial;
+  current=null;el("save").disabled=true;el("filename").textContent=file.name;status("");
+  try {
+    if(file.size>65536)throw Error("Поддерживается один AY, размер модуля до 64 КиБ.");
+    const data=new Uint8Array(await file.arrayBuffer());
+    if(ticket!==serial)return;
+    const parsed=new PT3(data);
+    current={data,name:file.name.replace(/\.[^.]+$/,"")||"song"};el("save").disabled=false;
+    status((parsed.title?parsed.title+" · ":"")+"Позиций: "+parsed.order.length);
+  } catch(e){if(ticket===serial)status(e.message,true);}
+}
+el("pick").onclick=()=>el("file").click();
+el("file").onchange=e=>loadFile(e.target.files[0]);
+const drop=el("drop");
+for(const event of ["dragenter","dragover","dragleave","drop"]) window.addEventListener(event,e=>e.preventDefault());
+drop.ondragover=()=>drop.classList.add("drag");
+drop.ondragleave=()=>drop.classList.remove("drag");
+drop.ondrop=e=>{drop.classList.remove("drag");loadFile(e.dataTransfer.files[0]);};
+el("save").onclick=async()=>{
+  if(!current)return;
+  const job=current, ticket=serial;
+  const settings={mode:document.querySelector("input[name=mode]:checked").value,rows:+el("rows").value,
+    hz:+el("hz").value,clock:+el("clock").value,range:+el("range").value,raw:el("raw").checked};
+  el("save").disabled=true;status("Конвертирую…");
+  await new Promise(resolve=>setTimeout(resolve,20));
+  if(ticket!==serial)return;
+  try {
+    const song=convert(job.data,settings);
+    const url=URL.createObjectURL(new Blob([song.bytes],{type:"audio/midi"}));
+    const a=document.createElement("a");a.href=url;a.download=job.name+"-"+settings.mode+".mid";
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    status("Готово · "+song.seconds.toLocaleString("ru-RU",{maximumFractionDigits:2})+" с · Нот A / B / C: "+song.notes.join(" / "));
+  }catch(e){status(e.message,true);}finally{el("save").disabled=!current;}
+};
+</script>
+</html>
